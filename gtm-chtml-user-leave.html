@@ -1,0 +1,97 @@
+<script>
+(function(){
+	var db = {{Debug Mode}}; // GTM Preview Mode / Debug flag true/false
+	try {
+		// Timers for inactivity and exit-intent delays
+		var idleTimeout;
+		var exitIntentTimeout;
+		// Prevent firing eligibility logic more than once
+		var hasEligible = false;
+
+		// If an experiment id already exists in localStorage, we consider the user "in" and skip eligibility
+		var experiment = window.localStorage.getItem("tbc-experiment-id");
+
+		// Only run eligibility detection if no experiment is set
+		if(!experiment) {
+			var isEligible = function(type){
+				try {
+					if(db) console.log("gtm", "chtml", "experiment", "isEligible()", "hasEligible", hasEligible);
+					// Clear any pending timers to avoid duplicate triggers
+					clearTimeout(idleTimeout);
+					clearTimeout(exitIntentTimeout);
+					// Only run once per page view
+					if(!hasEligible) {
+						hasEligible = true;
+						// We add a marker element to the DOM to indicate eligibility
+						var newDiv = document.createElement("div");
+						var target = document.querySelector(".experiment_eligible_home_popup");
+						// If the marker doesn't already exist, create it and push an event
+						if(!target) {
+							newDiv.classList.add("experiment_eligible_home_popup");
+							document.body.appendChild(newDiv);
+							// Push a GTM/GA4-compatible event, if dataLayer is available
+							if(window.dataLayer && dataLayer.push) {
+								dataLayer.push({
+									"event" : "experiment_custom",
+									"experiment" : {
+										"context" : "home popup",
+										"action" : "eligible;"+type,
+										"action_source" : "gtm"
+									}
+								});
+							}
+						}
+					}
+				} catch (err){
+					if(db) console.log("gtm", "chtml", "experiment", "error", "isEligible()", err);
+				}
+			}
+			// Exit-intent detection (desktop): user moves cursor out of the top of the viewport.
+			document.addEventListener('mouseleave', function(e){
+				try {
+					// If mouse leaves at the top edge (classic exit-intent)
+					if (e.clientY <= 0) {
+						if(db) console.log("gtm", "chtml", "experiment", "mouseleave", e.clientY);
+						clearTimeout(exitIntentTimeout);
+						exitIntentTimeout = setTimeout(function(){
+							if(!hasEligible) {
+								isEligible("mouseleave");
+							}
+						}, 2500); // 2.5 seconds delay
+					}
+				} catch (err) {
+					if(db) console.log("gtm", "chtml", "experiment", "error", "mouseleave()", err);
+				}
+			});
+			//  (Mobile-only) Idle timer reset: if the user is inactive for x seconds
+			var resetIdleTimer = function() {
+				try {
+					if(db) console.log("gtm", "chtml", "experiment", "resetIdleTimer()");
+					clearTimeout(idleTimeout);
+					// Restrict to mobile/tablet widths. Adjust if your breakpoint differs.
+					if (window.innerWidth <= 768) { // Mobile-only
+						idleTimeout = setTimeout(function(){
+							if(!hasEligible) {
+				      			isEligible("timeout"); // inactivity trigger
+				      		}
+						}, 8000); // 8 seconds of inactivity
+					}
+				} catch (err) {
+					if(db) console.log("gtm", "chtml", "experiment", "error", "resetIdleTimer()", err);
+				}
+			}
+
+			// Listen for common user activity events to reset the idle timer on mobile
+			var events = ['touchstart', 'scroll', 'click', 'keydown'];
+			for (var i = 0; i < events.length; i++) {
+				window.addEventListener(events[i], resetIdleTimer, true);
+			}
+	      	
+	      	// Kick off the initial idle timer check
+			resetIdleTimer(); // Start the idle timer
+		}
+	} catch (err) {
+		if(db) console.log("gtm", "chtml", "experiment", "error", "run()", err);
+	}
+})();
+</script>
